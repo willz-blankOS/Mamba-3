@@ -69,6 +69,10 @@ class Mamba3(nnx.Module):
             jnp.ones((self.state_dims, self.rank_size))
         )
 
+        self.dt_bias = nnx.Param(
+            nnx.initializers.uniform()(rngs(), (1,))
+        )
+
     def generate_init_state_and_input(self, batch_size):
         state = jnp.zeros((batch_size, self.state_dims, self.heads)) # (B, D, H)
         x = jnp.zeros((batch_size, self.heads, self.rank_size)) # (B, H, R)
@@ -86,9 +90,10 @@ class Mamba3(nnx.Module):
 
         init_state, init_x, init_b, _ = self.generate_init_state_and_input(B)
 
-        state, y = ssm_forward(self.in_proj, x, self.b_bias.value, 
-            self.c_bias.value, self.norm, init_state, init_x, init_b,
-            self.heads, self.rank_size, chunk_size)
+        state, y = ssm_forward(self.in_proj, x, self.b_bias.get_value(), 
+            self.c_bias.get_value(), self.dt_bias.get_value(), self.norm, 
+            init_state, init_x, init_b, self.heads, self.rank_size, chunk_size
+        )
 
         resid_x = self.resid_proj(x)
         resid_x = resid_x.reshape(B, L, self.heads, self.rank_size)

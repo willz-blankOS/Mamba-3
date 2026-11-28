@@ -128,6 +128,7 @@ def ssm_forward(
     x: jax.Array, # (B, L, C)
     b_bias: jax.Array, # (D,R)
     c_bias: jax.Array, # (D,R)
+    dt_bias: jax.Array, # (1,)
     norm: RMSNorm,
     init_state: jax.Array, # (D, H)
     init_x: jax.Array, # (H, R)
@@ -157,7 +158,7 @@ def ssm_forward(
     b = b.reshape(B, L, state_size, rank_size) # (B, L, D, R)
     c = c.reshape(B, L, state_size, rank_size) # (B, L, D, R)
     theta = theta.reshape(B, L, state_size // 2) # (B, L, D//2)
-    dt = jax.nn.sigmoid(dt.reshape(B, L, 1)) * 0.1 + 1e-4 # (B, L, 1)
+    dt = jax.nn.softplus(dt.reshape(B, L, 1) + dt_bias) + 1e-4 # (B, L, 1)
     lam = jax.nn.sigmoid(lam.reshape(B, L, 1)) # (B, L, 1)
 
     # Normalize expansion and contraction
