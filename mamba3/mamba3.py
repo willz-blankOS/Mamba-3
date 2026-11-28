@@ -43,7 +43,7 @@ class Mamba3(nnx.Module):
             self.hidden_dims,
             (self.heads * self.rank_size) + self.state_dims + 
              2 * (self.state_dims * self.rank_size) + self.state_dims // 2 + 2,
-            use_bias=False,
+            use_bias=True,
             rngs=rngs
         )
 
@@ -57,7 +57,7 @@ class Mamba3(nnx.Module):
         self.out_proj = nnx.Linear(
             self.heads * self.rank_size,
             self.hidden_dims,
-            use_bias=False,
+            use_bias=True,
             rngs=rngs
         )
 
