@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mamba3"
-version = "0.2.1"
+version = "0.2.2"
 description = "JAX/Flax NNX implementation of Mamba3 model"
 readme = {file = "README.md", content-type = "text/markdown"}
 requires-python = ">=3.12"
