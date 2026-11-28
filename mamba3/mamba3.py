@@ -69,7 +69,7 @@ class Mamba3(nnx.Module):
             jnp.ones((self.state_dims, self.rank_size))
         )
 
-        self.dt_bias = nnx.Param(
+        self.log_dt_bias = nnx.Param(
             nnx.initializers.uniform()(rngs(), (1,))
         )
 
@@ -91,7 +91,7 @@ class Mamba3(nnx.Module):
         init_state, init_x, init_b, _ = self.generate_init_state_and_input(B)
 
         state, y = ssm_forward(self.in_proj, x, self.b_bias.get_value(), 
-            self.c_bias.get_value(), self.dt_bias.get_value(), self.norm, 
+            self.c_bias.get_value(), self.log_dt_bias.get_value(), self.norm, 
             init_state, init_x, init_b, self.heads, self.rank_size, chunk_size
         )
 
