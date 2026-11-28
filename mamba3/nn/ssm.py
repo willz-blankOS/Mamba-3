@@ -155,7 +155,6 @@ def ssm_forward(
     
     x = x.reshape(B, L, head_size, rank_size) # Shape: (B, L, H, R)
     a = a.reshape(B, L, state_size) # Shape: (B, L, D)
-    a = jnp.clip(-(a * jnp.abs(a) / a), max=-1e-4)
     b = b.reshape(B, L, state_size, rank_size) # Shape: (B, L, D, R)
     c = c.reshape(B, L, state_size, rank_size) # Shape: (B, L, D, R)
     theta = theta.reshape(B, L, state_size // 2) # Shape: (B, L, D//2)
