@@ -151,14 +151,16 @@ def ssm_forward(
         (head_size * rank_size) + state_size + 2 * (state_size * rank_size) + state_size // 2 + 1], 
         axis=-1
     )
-    x, a, b, c, theta, dt, lam = xABCtdl_projected
+    x, a, b, c, theta, log_dt, lam = xABCtdl_projected
     
     x = x.reshape(B, L, head_size, rank_size) # Shape: (B, L, H, R)
     a = a.reshape(B, L, state_size) # Shape: (B, L, D)
+    pos_a, neg_a = jnp.clip(a, min=0), jnp.clip(a, max=0)
+    a = -(pos_a + (1 - neg_a))
     b = b.reshape(B, L, state_size, rank_size) # Shape: (B, L, D, R)
     c = c.reshape(B, L, state_size, rank_size) # Shape: (B, L, D, R)
     theta = theta.reshape(B, L, state_size // 2) # Shape: (B, L, D//2)
-    dt = jnp.clip(jnp.exp(dt.reshape(B, L, 1) + log_dt_bias), max=0.1) # Shape: (B, L, 1)
+    dt = jnp.exp(log_dt.reshape(B, L, 1) + log_dt_bias) # Shape: (B, L, 1)
     lam = jax.nn.sigmoid(lam.reshape(B, L, 1)) # Shape: (B, L, 1)
 
     # Normalize expansion and contraction

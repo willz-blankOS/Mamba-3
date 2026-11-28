@@ -43,7 +43,7 @@ class Mamba3(nnx.Module):
             self.hidden_dims,
             (self.heads * self.rank_size) + self.state_dims + 
              2 * (self.state_dims * self.rank_size) + self.state_dims // 2 + 2,
-            use_bias=True,
+            use_bias=False,
             rngs=rngs
         )
 
