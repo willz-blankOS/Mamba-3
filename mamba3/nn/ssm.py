@@ -14,7 +14,7 @@ def compute_discrete_rotary_blocks(disc_freq: jax.Array):
     sin_emb = jnp.sin(disc_freq)
     disc_freq_upper = jnp.concatenate([cos_emb, -sin_emb], axis=-1) # Shape: (B, L, H/2, 2)
     disc_freq_lower = jnp.concatenate([sin_emb, cos_emb], axis=-1) # Shape: (B, L, H/2, 2)
-    disc_freq = jnp.stack([disc_freq_upper, disc_freq_lower], axis=-1) # Shape: (B, L, H/2, 2, 2)
+    disc_freq = jnp.stack([disc_freq_upper, disc_freq_lower], axis=-2) # Shape: (B, L, H/2, 2, 2)
 
     return disc_freq
 
@@ -160,7 +160,7 @@ def ssm_forward(
     b = b.reshape(B, L, state_size, rank_size) # Shape: (B, L, D, R)
     c = c.reshape(B, L, state_size, rank_size) # Shape: (B, L, D, R)
     theta = theta.reshape(B, L, state_size // 2) # Shape: (B, L, D//2)
-    dt = jnp.exp(log_dt.reshape(B, L, 1) + log_dt_bias) # Shape: (B, L, 1)
+    dt = jnp.exp(log_dt.reshape(B, L, 1) + log_dt_bias) # Shape: (B, L, H)
     lam = jax.nn.sigmoid(lam.reshape(B, L, 1)) # Shape: (B, L, 1)
 
     # Normalize expansion and contraction
