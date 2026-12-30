@@ -155,14 +155,17 @@ class Mamba3MLP(nnx.Module):
             nnx.initializers.normal(stddev=1.0)(rngs(), (cfg.hidden_dims,))
         )
 
-        self.norm = RMSNorm(self.hidden_dims, rngs=rngs)
-        
+        # One pre-norm per layer
+        self.norms = nnx.List(
+            [RMSNorm(self.hidden_dims, rngs=rngs) for _ in range(self.num_layers)]
+        )
+
     def __call__(self, x: jax.Array):
-        y = jnp.zeros_like(x)
-        for layer in self.layers:
-            if type(layer) == Mamba3:
-                y = y + layer(self.norm(x))[1]
+        # Pre-norm residual stream: x <- x + layer(norm(x))
+        for norm, layer in zip(self.norms, self.layers):
+            if isinstance(layer, Mamba3):
+                x = x + layer(norm(x))[1]
             else:
-                y = y + layer(self.norm(x))
+                x = x + layer(norm(x))
         return x
     
