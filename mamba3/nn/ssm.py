@@ -19,20 +19,17 @@ def compute_discrete_rotary_blocks(disc_freq: jax.Array):
     return disc_freq
 
 def apply_rotation(x: jax.Array, rotatary_blocks: jax.Array):
-    shape = x.shape
-    assert x.shape[-2] % 2 == 0, f"Dimension must be a factor of 2, recieved {x.shape[-1]}"
+    """
+    Rotate pairs (i, i + D/2) of x along the state axis.
+        x: (B, D, R)
+        rotatary_blocks: (B, D//2, 2, 2), applied as row-vector @ block
+    """
+    assert x.shape[-2] % 2 == 0, f"State dimension must be even, recieved {x.shape[-2]}"
 
-    x = x.transpose(0, 2, 1)
-    
-    x1, x2 = jnp.split(x, 2, axis=-1)
-    x_blocks = jnp.stack([x1, x2], axis=-1)[...,None,:] # (B, R, D//2, 1, 2)
-
-    x = x_blocks @ rotatary_blocks[:,None,...]
-
-    # Apply rotatory block
-    x = x.transpose(0, 2, 1, 3, 4)
-    x = x.reshape(*shape)    
-    return x
+    x1, x2 = jnp.split(x, 2, axis=-2)          # (B, D//2, R)
+    v = jnp.stack([x1, x2], axis=-1)            # (B, D//2, R, 2)
+    v = jnp.einsum("bdrk,bdkj->bdrj", v, rotatary_blocks)
+    return jnp.concatenate([v[..., 0], v[..., 1]], axis=-2)  # (B, D, R)
 
 def ssm_chunked_forward(
     x: jax.Array,
@@ -82,7 +79,7 @@ def ssm_chunked_forward(
             gamma: (B, D, 1)
             cum_rotation: (B, D//2, 2, 2)
         """
-        last_z, _last_cum_rotation, last_b = carry
+        last_z, _last_cum_rotation, last_b, _last_x = carry
         x, b, c, alpha, beta, gamma, rotary_disc_blocks_t = inputs
 
         curr_cum_rotation = jnp.einsum(
@@ -93,8 +90,8 @@ def ssm_chunked_forward(
         z_a = alpha[...,None] * last_z
         b_m1 = beta[...,None] * jnp.einsum(
             "...ij,...jk->...ik",
-            apply_rotation(last_b, last_cum_rotation), 
-            jnp.transpose(last_x, (0, 2, 1)
+            apply_rotation(last_b, _last_cum_rotation), 
+            jnp.transpose(_last_x, (0, 2, 1)
         ))
         b_t = gamma[...,None] * jnp.einsum(
             "...ij,...jk->...ik",
@@ -105,12 +102,12 @@ def ssm_chunked_forward(
         c_rotated = apply_rotation(c, curr_cum_rotation)
         c_rotated_t = c_rotated.transpose(0, 2, 1)
         y = jnp.einsum("...ij,...jk->...ik", c_rotated_t, curr_z)
-        return (curr_z, curr_cum_rotation, b), y
+        return (curr_z, curr_cum_rotation, b, x), y
 
-    carry = (z, last_cum_rotation, last_B)
+    carry = (z, last_cum_rotation, last_B, last_x)
     inputs=(x, B, C, alpha, beta, gamma, rotary_disc_blocks_t)
     
-    (latest_state, latest_rotation, latest_b), y = nnx.scan(
+    (latest_state, latest_rotation, latest_b, _), y = nnx.scan(
         forward, in_axes=(nnx.Carry, 1), out_axes=(nnx.Carry, 1)
     )(carry, inputs)
     
@@ -155,12 +152,11 @@ def ssm_forward(
     
     x = x.reshape(B, L, head_size, rank_size) # Shape: (B, L, H, R)
     a = a.reshape(B, L, state_size) # Shape: (B, L, D)
-    pos_a, neg_a = jnp.clip(a, min=0), jnp.clip(a, max=0)
-    a = -(pos_a + (1 - neg_a))
+    a = -jax.nn.softplus(a) # A < 0
     b = b.reshape(B, L, state_size, rank_size) # Shape: (B, L, D, R)
     c = c.reshape(B, L, state_size, rank_size) # Shape: (B, L, D, R)
     theta = theta.reshape(B, L, state_size // 2) # Shape: (B, L, D//2)
-    dt = jnp.exp(log_dt.reshape(B, L, 1) + log_dt_bias) # Shape: (B, L, H)
+    dt = jnp.exp(log_dt.reshape(B, L, 1) + log_dt_bias) # Shape: (B, L, 1)
     lam = jax.nn.sigmoid(lam.reshape(B, L, 1)) # Shape: (B, L, 1)
 
     # Normalize expansion and contraction
@@ -202,6 +198,7 @@ def ssm_forward(
         last_carry = carry
         y_list.append(y)
 
-    y = jnp.concatenate(y_list, axis=1).reshape(B, L, head_size, rank_size)
+    # Each step yields C^T h with shape (R, H): (B, L, R, H) -> (B, L, H, R)
+    y = jnp.concatenate(y_list, axis=1).transpose(0, 1, 3, 2)
     return last_carry[0], y
     
